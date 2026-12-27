@@ -1,0 +1,49 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAllowedFileSize() {
+      return request.resource.size > 0 && request.resource.size <= 50 * 1024 * 1024;
+    }
+
+    // User profile avatars (max 5 MB, images only)
+    match /avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner(userId);
+    }
+
+    // Task attachments & deliverables (max 50 MB)
+    match /tasks/{taskId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedFileSize();
+      allow delete: if isSignedIn();
+    }
+
+    // Two-way chat media: images, videos, MP3 audio, ZIP folders, general files (max 50 MB)
+    match /chat/{conversationId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isAllowedFileSize();
+      allow delete: if isSignedIn();
+    }
+
+    // Worker wallet payment proof screenshots (max 10 MB, images only)
+    match /wallet/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner(userId);
+    }
+  }
+}

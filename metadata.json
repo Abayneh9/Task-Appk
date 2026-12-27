@@ -1,0 +1,6 @@
+{
+  "name": "Workledger",
+  "description": "Real-time task management, freelance collaboration, media chat, presence tracking, and multi-gateway payment workspace powered by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

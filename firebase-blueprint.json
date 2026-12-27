@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry document granting administrative RBAC privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "grantedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile containing PII email and role metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "hourlyRate": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "ETB"] },
+        "payoutCbeAccount": { "type": "string", "maxLength": 60 },
+        "payoutCbeHolderName": { "type": "string", "maxLength": 120 },
+        "payoutTelebirrPhone": { "type": "string", "maxLength": 60 },
+        "payoutPaypalEmail": { "type": "string", "maxLength": 200 },
+        "payoutBinanceId": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Non-PII workspace member directory entry for task assignment and messaging.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "updatedAt"]
+    },
+    "PresenceRecord": {
+      "title": "PresenceRecord",
+      "description": "Real-time online/offline presence state for workspace members.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "status": { "type": "string", "enum": ["online", "offline"] },
+        "activeView": { "type": "string", "maxLength": 64 },
+        "lastSeen": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "lastSeen"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Freelance task or project assignment tracked in Firestore.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "in_review", "completed", "cancelled"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "budget": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "ETB"] },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "assigneeId": { "type": "string", "maxLength": 128 },
+        "assigneeName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "status", "priority", "budget", "currency", "createdBy", "createdByName", "assigneeId", "assigneeName", "createdAt", "updatedAt"]
+    },
+    "TaskAttachment": {
+      "title": "TaskAttachment",
+      "description": "File deliverable or reference attached to a task via Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 240 },
+        "fileUrl": { "type": "string", "maxLength": 2000 },
+        "fileSize": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 160 },
+        "kind": { "type": "string", "enum": ["image", "video", "audio", "zip", "file"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "uploaderId", "uploaderName", "fileName", "fileUrl", "fileSize", "mimeType", "kind", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Two-way freelance chat thread between a user and admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userPhotoURL": { "type": "string", "maxLength": 1000 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastMessageType": { "type": "string", "enum": ["text", "image", "video", "audio", "zip", "file"] },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "unreadByAdmin": { "type": "number" },
+        "unreadByUser": { "type": "number" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "lastMessage", "lastMessageType", "lastSenderId", "unreadByAdmin", "unreadByUser", "lastMessageAt", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time chat message supporting text and rich media attachments.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["admin", "user"] },
+        "type": { "type": "string", "enum": ["text", "image", "video", "audio", "zip", "file"] },
+        "text": { "type": "string", "maxLength": 4000 },
+        "fileUrl": { "type": "string", "maxLength": 2000 },
+        "fileName": { "type": "string", "maxLength": 240 },
+        "fileSize": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "senderName", "senderRole", "type", "text", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Invoice and multi-gateway payment checkout record.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 160 },
+        "payerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "payerName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "ETB"] },
+        "provider": { "type": "string", "enum": ["paypal", "binance", "telebirr", "cbe"] },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "failed", "cancelled"] },
+        "externalRef": { "type": "string", "maxLength": 200 },
+        "checkoutUrl": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "taskId", "taskTitle", "payerId", "payerName", "amount", "currency", "provider", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Device registration token for Firebase Cloud Messaging push notifications.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "token": { "type": "string", "maxLength": 512 },
+        "platform": { "type": "string", "enum": ["web", "android", "ios"] },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "token", "platform", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time notification event for tasks, chat messages, uploads, and payments.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["task_assigned", "task_updated", "chat_message", "file_uploaded", "payment_update"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 500 },
+        "targetView": { "type": "string", "enum": ["overview", "tasks", "chat", "payments", "team", "settings"] },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "senderName", "type", "title", "body", "targetView", "read", "createdAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Worker wallet deposit, withdrawal, and receive transaction tracked in Firestore.",
+      "type": "object",
+      "properties": {
+        "referenceNumber": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal", "receive"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "ETB"] },
+        "provider": { "type": "string", "enum": ["paypal", "binance", "telebirr", "cbe"] },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "failed", "cancelled"] },
+        "destination": { "type": "string", "maxLength": 240 },
+        "externalRef": { "type": "string", "maxLength": 200 },
+        "checkoutUrl": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "proofImageUrl": { "type": "string", "maxLength": 2000 },
+        "proofFileName": { "type": "string", "maxLength": 240 },
+        "proofUploadedAt": { "type": "string", "format": "date-time" },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceNumber", "uid", "userName", "type", "amount", "currency", "provider", "status", "destination", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PaymentGatewaySettings": {
+      "title": "PaymentGatewaySettings",
+      "description": "Workspace-wide payment gateway activation flags and receiving bank/wallet details managed by admins.",
+      "type": "object",
+      "properties": {
+        "paypalEnabled": { "type": "boolean" },
+        "paypalEmail": { "type": "string", "maxLength": 200 },
+        "binanceEnabled": { "type": "boolean" },
+        "binancePhone": { "type": "string", "maxLength": 60 },
+        "binanceAddress": { "type": "string", "maxLength": 200 },
+        "telebirrEnabled": { "type": "boolean" },
+        "telebirrPhone": { "type": "string", "maxLength": 60 },
+        "telebirrAltPhone": { "type": "string", "maxLength": 60 },
+        "cbeEnabled": { "type": "boolean" },
+        "cbeAccountNumber": { "type": "string", "maxLength": 60 },
+        "cbeAccountName": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paypalEnabled", "paypalEmail", "binanceEnabled", "binancePhone", "binanceAddress", "telebirrEnabled", "telebirrPhone", "telebirrAltPhone", "cbeEnabled", "cbeAccountNumber", "cbeAccountName", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role registry. Existence grants admin access."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents (PII restricted to owner and admins)."
+    },
+    "/directory/{userId}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Non-PII directory of workspace members for assignment and chat."
+    },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/PresenceRecord" },
+      "description": "Real-time online/offline presence indicators."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Freelance tasks managed by admins and worked on by assigned users."
+    },
+    "/tasks/{taskId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/TaskAttachment" },
+      "description": "Deliverable and reference files stored in Firebase Storage."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Two-way freelance chat threads indexed by userId."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages supporting text, image, video, audio, zip, and general files."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Invoices and multi-gateway checkout records (PayPal, Binance, Telebirr, CBE)."
+    },
+    "/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "FCM push notification tokens registered per signed-in user device."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Persistent real-time push notification feed scoped by recipientId."
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Worker wallet deposit, withdrawal, and receive settlement transactions."
+    },
+    "/workspaceSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PaymentGatewaySettings" },
+      "description": "Workspace payment gateway toggles and receiving bank/wallet configuration."
+    }
+  }
+}

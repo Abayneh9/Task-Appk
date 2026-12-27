@@ -1,0 +1,622 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connectivity check document (read-only)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'miklscofild6@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (url == '' || url.matches('^https://.*'));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'bio', 'specialty', 'hourlyRate', 'currency', 'payoutCbeAccount', 'payoutCbeHolderName', 'payoutTelebirrPhone', 'payoutPaypalEmail', 'payoutBinanceId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || isSafeUrl(data.photoURL, 1000)) &&
+        data.role in ['admin', 'user'] &&
+        isOptionalString(data, 'bio', 1000) &&
+        isOptionalString(data, 'specialty', 120) &&
+        isOptionalNumber(data, 'hourlyRate', 0, 100000) &&
+        (!('currency' in data) || data.currency in ['USD', 'ETB']) &&
+        isOptionalString(data, 'payoutCbeAccount', 60) &&
+        isOptionalString(data, 'payoutCbeHolderName', 120) &&
+        isOptionalString(data, 'payoutTelebirrPhone', 60) &&
+        isOptionalString(data, 'payoutPaypalEmail', 200) &&
+        isOptionalString(data, 'payoutBinanceId', 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'specialty', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || isSafeUrl(data.photoURL, 1000)) &&
+        data.role in ['admin', 'user'] &&
+        isOptionalString(data, 'specialty', 120) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'status', 'lastSeen']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'status', 'activeView', 'lastSeen']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || isSafeUrl(data.photoURL, 1000)) &&
+        data.role in ['admin', 'user'] &&
+        data.status in ['online', 'offline'] &&
+        isOptionalString(data, 'activeView', 64) &&
+        data.lastSeen is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['title', 'description', 'category', 'status', 'priority', 'budget', 'currency', 'createdBy', 'createdByName', 'assigneeId', 'assigneeName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'description', 'category', 'status', 'priority', 'budget', 'currency', 'dueDate', 'createdBy', 'createdByName', 'assigneeId', 'assigneeName', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 4000 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.status in ['open', 'in_progress', 'in_review', 'completed', 'cancelled'] &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.budget is number && data.budget >= 0 && data.budget <= 10000000 &&
+        data.currency in ['USD', 'ETB'] &&
+        isOptionalString(data, 'dueDate', 32) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.assigneeId is string && data.assigneeId.size() <= 128 &&
+        data.assigneeName is string && data.assigneeName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTaskAttachment(data) {
+      return data.keys().hasAll(['taskId', 'uploaderId', 'uploaderName', 'fileName', 'fileUrl', 'fileSize', 'mimeType', 'kind', 'createdAt']) &&
+        data.keys().hasOnly(['taskId', 'uploaderId', 'uploaderName', 'fileName', 'fileUrl', 'fileSize', 'mimeType', 'kind', 'createdAt']) &&
+        isValidId(data.taskId) &&
+        isValidId(data.uploaderId) &&
+        data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 120 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240 &&
+        isSafeUrl(data.fileUrl, 2000) && data.fileUrl.size() > 0 &&
+        data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 104857600 &&
+        data.mimeType is string && data.mimeType.size() <= 160 &&
+        data.kind in ['image', 'video', 'audio', 'zip', 'file'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['userId', 'userName', 'lastMessage', 'lastMessageType', 'lastSenderId', 'unreadByAdmin', 'unreadByUser', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'userPhotoURL', 'lastMessage', 'lastMessageType', 'lastSenderId', 'unreadByAdmin', 'unreadByUser', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        (!('userPhotoURL' in data) || isSafeUrl(data.userPhotoURL, 1000)) &&
+        data.lastMessage is string && data.lastMessage.size() <= 500 &&
+        data.lastMessageType in ['text', 'image', 'video', 'audio', 'zip', 'file'] &&
+        data.lastSenderId is string && data.lastSenderId.size() <= 128 &&
+        data.unreadByAdmin is number && data.unreadByAdmin >= 0 && data.unreadByAdmin <= 100000 &&
+        data.unreadByUser is number && data.unreadByUser >= 0 && data.unreadByUser <= 100000 &&
+        data.lastMessageAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['conversationId', 'senderId', 'senderName', 'senderRole', 'type', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['conversationId', 'senderId', 'senderName', 'senderRole', 'type', 'text', 'fileUrl', 'fileName', 'fileSize', 'mimeType', 'createdAt']) &&
+        isValidId(data.conversationId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.senderRole in ['admin', 'user'] &&
+        data.type in ['text', 'image', 'video', 'audio', 'zip', 'file'] &&
+        data.text is string && data.text.size() <= 4000 &&
+        (!('fileUrl' in data) || isSafeUrl(data.fileUrl, 2000)) &&
+        isOptionalString(data, 'fileName', 240) &&
+        isOptionalNumber(data, 'fileSize', 0, 104857600) &&
+        isOptionalString(data, 'mimeType', 160) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['invoiceNumber', 'taskId', 'taskTitle', 'payerId', 'payerName', 'amount', 'currency', 'provider', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['invoiceNumber', 'taskId', 'taskTitle', 'payerId', 'payerName', 'amount', 'currency', 'provider', 'status', 'externalRef', 'checkoutUrl', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 2 && data.invoiceNumber.size() <= 64 &&
+        data.taskId is string && data.taskId.size() <= 128 &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 160 &&
+        isValidId(data.payerId) &&
+        data.payerName is string && data.payerName.size() >= 1 && data.payerName.size() <= 120 &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.currency in ['USD', 'ETB'] &&
+        data.provider in ['paypal', 'binance', 'telebirr', 'cbe'] &&
+        data.status in ['pending', 'processing', 'completed', 'failed', 'cancelled'] &&
+        isOptionalString(data, 'externalRef', 200) &&
+        (!('checkoutUrl' in data) || isSafeUrl(data.checkoutUrl, 2000)) &&
+        isOptionalString(data, 'notes', 1000) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['uid', 'token', 'platform', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'token', 'platform', 'deviceLabel', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.token is string && data.token.size() >= 10 && data.token.size() <= 512 &&
+        data.platform in ['web', 'android', 'ios'] &&
+        isOptionalString(data, 'deviceLabel', 120) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetView', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetView', 'entityId', 'read', 'createdAt']) &&
+        isValidId(data.recipientId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.type in ['task_assigned', 'task_updated', 'chat_message', 'file_uploaded', 'payment_update'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+        data.targetView in ['overview', 'tasks', 'chat', 'payments', 'team', 'settings'] &&
+        isOptionalString(data, 'entityId', 128) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWalletAmount(txType, currency, amount) {
+      return amount is number && amount <= 100000000 && (
+        (txType == 'deposit' && (
+          (currency == 'USD' && amount >= 0.1) ||
+          (currency == 'ETB' && amount >= 100)
+        )) ||
+        (txType == 'withdrawal' && (
+          (currency == 'USD' && amount >= 10) ||
+          (currency == 'ETB' && amount >= 200)
+        )) ||
+        (txType == 'receive' && amount > 0)
+      );
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll(['referenceNumber', 'uid', 'userName', 'type', 'amount', 'currency', 'provider', 'status', 'destination', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['referenceNumber', 'uid', 'userName', 'type', 'amount', 'currency', 'provider', 'status', 'destination', 'externalRef', 'checkoutUrl', 'notes', 'proofImageUrl', 'proofFileName', 'proofUploadedAt', 'adminNote', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.referenceNumber is string && data.referenceNumber.size() >= 2 && data.referenceNumber.size() <= 64 &&
+        isValidId(data.uid) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.type in ['deposit', 'withdrawal', 'receive'] &&
+        data.currency in ['USD', 'ETB'] &&
+        isValidWalletAmount(data.type, data.currency, data.amount) &&
+        data.provider in ['paypal', 'binance', 'telebirr', 'cbe'] &&
+        data.status in ['pending', 'processing', 'completed', 'failed', 'cancelled'] &&
+        data.destination is string && data.destination.size() <= 240 &&
+        isOptionalString(data, 'externalRef', 200) &&
+        (!('checkoutUrl' in data) || isSafeUrl(data.checkoutUrl, 2000)) &&
+        isOptionalString(data, 'notes', 1000) &&
+        (!('proofImageUrl' in data) || isSafeUrl(data.proofImageUrl, 2000)) &&
+        isOptionalString(data, 'proofFileName', 240) &&
+        (!('proofUploadedAt' in data) || data.proofUploadedAt is timestamp) &&
+        isOptionalString(data, 'adminNote', 500) &&
+        (!('reviewedBy' in data) || data.reviewedBy == '' || isValidId(data.reviewedBy)) &&
+        isOptionalString(data, 'reviewedByName', 120) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentGatewaySettings(data) {
+      return data.keys().hasAll(['paypalEnabled', 'paypalEmail', 'binanceEnabled', 'binancePhone', 'binanceAddress', 'telebirrEnabled', 'telebirrPhone', 'telebirrAltPhone', 'cbeEnabled', 'cbeAccountNumber', 'cbeAccountName', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['paypalEnabled', 'paypalEmail', 'binanceEnabled', 'binancePhone', 'binanceAddress', 'telebirrEnabled', 'telebirrPhone', 'telebirrAltPhone', 'cbeEnabled', 'cbeAccountNumber', 'cbeAccountName', 'updatedBy', 'updatedAt']) &&
+        data.paypalEnabled is bool &&
+        data.paypalEmail is string && data.paypalEmail.size() <= 200 &&
+        data.binanceEnabled is bool &&
+        data.binancePhone is string && data.binancePhone.size() <= 60 &&
+        data.binanceAddress is string && data.binanceAddress.size() <= 200 &&
+        data.telebirrEnabled is bool &&
+        data.telebirrPhone is string && data.telebirrPhone.size() <= 60 &&
+        data.telebirrAltPhone is string && data.telebirrAltPhone.size() <= 60 &&
+        data.cbeEnabled is bool &&
+        data.cbeAccountNumber is string && data.cbeAccountNumber.size() <= 60 &&
+        data.cbeAccountName is string && data.cbeAccountName.size() <= 120 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{userId} — Trusted RBAC Admin Registry
+    // -------------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — Private Profile (PII Protected)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && existing().role in ['admin', 'user'];
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        (incoming().role == 'user' || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'photoURL', 'bio', 'specialty', 'hourlyRate', 'currency', 'payoutCbeAccount', 'payoutCbeHolderName', 'payoutTelebirrPhone', 'payoutPaypalEmail', 'payoutBinanceId', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'specialty', 'hourlyRate', 'currency', 'payoutCbeAccount', 'payoutCbeHolderName', 'payoutTelebirrPhone', 'payoutPaypalEmail', 'payoutBinanceId', 'updatedAt']))
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // /directory/{userId} — Non-PII Member Directory
+    // -------------------------------------------------------------------------
+    match /directory/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().role in ['admin', 'user'];
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+        isValidDirectoryEntry(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        (incoming().role == 'user' || isAdmin()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidDirectoryEntry(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'specialty', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'specialty', 'updatedAt']))
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // /presence/{userId} — Real-Time Online / Offline Presence
+    // -------------------------------------------------------------------------
+    match /presence/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().status in ['online', 'offline'];
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+        isValidPresence(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        (incoming().role == 'user' || isAdmin()) &&
+        incoming().lastSeen == request.time;
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidPresence(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().lastSeen == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'activeView', 'lastSeen'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'status', 'activeView', 'lastSeen']))
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // /tasks/{taskId} — Freelance Task Management
+    // -------------------------------------------------------------------------
+    match /tasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && (
+        isAdmin() ||
+        existing().assigneeId == request.auth.uid ||
+        existing().assigneeId == '' ||
+        existing().createdBy == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().assigneeId == request.auth.uid ||
+        existing().assigneeId == '' ||
+        existing().createdBy == request.auth.uid
+      );
+      allow create: if isAdmin() && isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(taskId) &&
+        isValidTask(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'status', 'priority', 'budget', 'currency', 'dueDate', 'assigneeId', 'assigneeName', 'updatedAt'])) ||
+          (existing().status != 'completed' && existing().status != 'cancelled' && existing().assigneeId == request.auth.uid && incoming().status in ['in_progress', 'in_review'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'open' && existing().assigneeId == '' && incoming().assigneeId == request.auth.uid && incoming().status == 'in_progress' && incoming().diff(existing()).affectedKeys().hasOnly(['assigneeId', 'assigneeName', 'status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(taskId);
+
+      // Subcollection: Task Attachments / Deliverables (Master Gate)
+      match /attachments/{attachmentId} {
+        allow get: if isSignedIn() && isValidId(taskId) && isValidId(attachmentId) &&
+          exists(/databases/$(database)/documents/tasks/$(taskId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/tasks/$(taskId)).data.assigneeId == request.auth.uid ||
+            get(/databases/$(database)/documents/tasks/$(taskId)).data.assigneeId == ''
+          );
+        allow list: if isSignedIn() &&
+          exists(/databases/$(database)/documents/tasks/$(taskId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/tasks/$(taskId)).data.assigneeId == request.auth.uid ||
+            get(/databases/$(database)/documents/tasks/$(taskId)).data.assigneeId == ''
+          );
+        allow create: if isSignedIn() && isValidId(taskId) && isValidId(attachmentId) &&
+          isValidTaskAttachment(incoming()) &&
+          incoming().taskId == taskId &&
+          incoming().uploaderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/tasks/$(taskId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/tasks/$(taskId)).data.assigneeId == request.auth.uid
+          );
+        allow delete: if isSignedIn() && isValidId(taskId) && isValidId(attachmentId) && (
+          isAdmin() || existing().uploaderId == request.auth.uid
+        );
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /conversations/{conversationId} — Two-Way Admin <-> User Chat
+    // -------------------------------------------------------------------------
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) && (
+        isAdmin() || conversationId == request.auth.uid || existing().userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().userId == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(conversationId) &&
+        isValidConversation(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time && (
+          isAdmin() ||
+          (conversationId == request.auth.uid && incoming().userId == request.auth.uid)
+        );
+      allow update: if isSignedIn() && isValidId(conversationId) &&
+        isValidConversation(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['userName', 'userPhotoURL', 'lastMessage', 'lastMessageType', 'lastSenderId', 'unreadByAdmin', 'unreadByUser', 'lastMessageAt', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['userName', 'userPhotoURL', 'lastMessage', 'lastMessageType', 'lastSenderId', 'unreadByAdmin', 'unreadByUser', 'lastMessageAt', 'updatedAt']))
+        );
+
+      // Subcollection: Real-Time Messages (Master Gate)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+          exists(/databases/$(database)/documents/conversations/$(conversationId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid
+          );
+        allow list: if isSignedIn() &&
+          exists(/databases/$(database)/documents/conversations/$(conversationId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid
+          );
+        allow create: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().conversationId == conversationId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time && (
+            (incoming().senderRole == 'admin' && isAdmin()) ||
+            (incoming().senderRole == 'user' && !isAdmin())
+          ) &&
+          exists(/databases/$(database)/documents/conversations/$(conversationId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.userId == request.auth.uid
+          );
+        allow delete: if isAdmin() && isValidId(conversationId) && isValidId(messageId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /payments/{paymentId} — Invoices & Multi-Gateway Payments
+    // -------------------------------------------------------------------------
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        isAdmin() || existing().payerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().payerId == request.auth.uid
+      );
+      allow create: if isAdmin() && isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().payerId == existing().payerId &&
+        incoming().amount == existing().amount &&
+        incoming().currency == existing().currency &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['invoiceNumber', 'taskId', 'taskTitle', 'payerName', 'provider', 'status', 'externalRef', 'checkoutUrl', 'notes', 'updatedAt'])) ||
+          (existing().payerId == request.auth.uid && existing().status in ['pending', 'processing'] && incoming().status == 'processing' && incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'status', 'externalRef', 'checkoutUrl', 'notes', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(paymentId) && existing().status != 'completed';
+    }
+
+    // -------------------------------------------------------------------------
+    // /fcmTokens/{tokenId} — Device Push Tokens (Owner / Admin Only)
+    // -------------------------------------------------------------------------
+    match /fcmTokens/{tokenId} {
+      allow get: if isSignedIn() && isValidId(tokenId) && (isAdmin() || existing().uid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(tokenId) &&
+        isValidFcmToken(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(tokenId) &&
+        isValidFcmToken(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['token', 'platform', 'deviceLabel', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(tokenId) && (isAdmin() || existing().uid == request.auth.uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // /notifications/{notificationId} — Real-Time Event Notifications
+    // -------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (isAdmin() || existing().recipientId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().recipientId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().read == false &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          exists(/databases/$(database)/documents/admins/$(incoming().recipientId)) ||
+          incoming().recipientId == request.auth.uid
+        );
+      allow update: if isSignedIn() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        existing().recipientId == request.auth.uid &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().senderId == existing().senderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && (isAdmin() || existing().recipientId == request.auth.uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // /walletTransactions/{txId} — Worker Wallet Deposit, Withdrawal & Receive
+    // -------------------------------------------------------------------------
+    match /walletTransactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (
+        isAdmin() || existing().uid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().uid == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(txId) &&
+        isValidWalletTransaction(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('proofUploadedAt' in incoming()) || incoming().proofUploadedAt == request.time) && (
+          isAdmin() || (
+            incoming().uid == request.auth.uid &&
+            incoming().status in ['pending', 'processing'] &&
+            !('adminNote' in incoming()) &&
+            !('reviewedBy' in incoming()) &&
+            !('reviewedByName' in incoming()) &&
+            !('reviewedAt' in incoming())
+          )
+        );
+      allow update: if isSignedIn() && isValidId(txId) &&
+        isValidWalletTransaction(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().type == existing().type &&
+        incoming().amount == existing().amount &&
+        incoming().currency == existing().currency &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            (!('reviewedAt' in incoming()) || incoming().reviewedAt == request.time || (('reviewedAt' in existing()) && incoming().reviewedAt == existing().reviewedAt)) &&
+            (!('reviewedBy' in incoming()) || incoming().reviewedBy == request.auth.uid || (('reviewedBy' in existing()) && incoming().reviewedBy == existing().reviewedBy)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'externalRef', 'checkoutUrl', 'notes', 'adminNote', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'updatedAt'])
+          ) ||
+          (
+            existing().uid == request.auth.uid &&
+            existing().status in ['pending', 'processing'] &&
+            incoming().status in ['pending', 'processing', 'cancelled'] &&
+            (!('proofUploadedAt' in incoming()) || incoming().proofUploadedAt == request.time || (('proofUploadedAt' in existing()) && incoming().proofUploadedAt == existing().proofUploadedAt)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'externalRef', 'checkoutUrl', 'notes', 'proofImageUrl', 'proofFileName', 'proofUploadedAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(txId) && existing().status != 'completed';
+    }
+
+    // -------------------------------------------------------------------------
+    // /workspaceSettings/{settingId} — Admin-Configured Payment & Bank Settings
+    // -------------------------------------------------------------------------
+    match /workspaceSettings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'payments';
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && settingId == 'payments' &&
+        isValidPaymentGatewaySettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && settingId == 'payments' &&
+        isValidPaymentGatewaySettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+    }
+  }
+}
